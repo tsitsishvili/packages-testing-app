@@ -106,27 +106,17 @@ Both packages have local checkouts under `../../packages/<name>` (sibling `Deskt
 
 # Laravel Boost Guidelines
 
-The Laravel Boost guidelines are specifically curated by Laravel maintainers for this application. These guidelines should be followed closely to ensure the best experience when building Laravel applications.
-
 ## Foundational Context
 
-This application is a Laravel application and its main Laravel ecosystems package & versions are below. You are an expert with them all. Ensure you abide by these specific packages & versions.
+This application is a Laravel application running on PHP 8.4. Always use the APIs that match the installed major version of each package — do not assume a version.
 
-- php - 8.3
-- laravel/framework (LARAVEL) - v13
-- laravel/prompts (PROMPTS) - v0
-- laravel/sanctum (SANCTUM) - v4
-- laravel/boost (BOOST) - v2
-- laravel/mcp (MCP) - v0
-- laravel/pail (PAIL) - v1
-- laravel/pint (PINT) - v1
-- laravel/sail (SAIL) - v1
-- phpunit/phpunit (PHPUNIT) - v12
-- tailwindcss (TAILWINDCSS) - v4
+Before relying on a package's API, confirm its installed version:
+- PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
+- JS packages: check `package.json` for the installed versions.
 
 ## Skills Activation
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain — don't wait until you're stuck.
 
 ## Conventions
 
@@ -145,15 +135,11 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Frontend Bundling
 
-- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
 
 ## Documentation Files
 
 - You must only create documentation files if explicitly requested by the user.
-
-## Replies
-
-- Be concise in your explanations - focus on what's important rather than explaining obvious details.
 
 === boost rules ===
 
@@ -169,7 +155,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Searching Documentation (IMPORTANT)
 
-- Always use `search-docs` before making code changes. Do not skip this step. It returns version-specific docs based on installed packages automatically.
+- Use `search-docs` before changes that depend on Laravel ecosystem APIs, behavior, configuration, or version-specific syntax. Skip it for copy-only edits and other changes where package documentation is irrelevant. Reuse sufficient results already in context instead of searching again.
 - Pass a `packages` array to scope results when you know which packages are relevant.
 - Use multiple broad, topic-based queries: `['rate limiting', 'routing rate limiting', 'routing']`. Expect the most relevant results first.
 - Do not add package names to queries because package info is already shared. Use `test resource table`, not `filament 4 test resource table`.
@@ -180,6 +166,10 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 2. Use `"quoted phrases"` for exact position matching: `"infinite scroll"` requires adjacent words in order.
 3. Combine words and phrases for mixed queries: `middleware "rate limit"`.
 4. Use multiple queries for OR logic: `queries=["authentication", "middleware"]`.
+
+## Project Rules
+
+- This project contains committed, area-grouped rules in `.ai/rules` when that directory exists, including path-scoped framework guidelines under `.ai/rules/boost`. Before you enter plan mode or create/edit any file, you MUST first: open @.ai/rules/index.md (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses. Do not write code until you have read and are following every matching rule. If `.ai/rules` does not exist, continue without it.
 
 ## Artisan
 
@@ -209,13 +199,17 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 # Deployment
 
 - Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
+- Activate the `deploying-to-cloud` skill whenever deploying to Laravel Cloud, configuring Cloud environments or resources, using the Cloud CLI, or troubleshooting Cloud deployments.
 
 === tests rules ===
 
 # Test Enforcement
 
-- Every change must be programmatically tested. Write a new test or update an existing test, then run the affected tests to make sure they pass.
-- Run the minimum number of tests needed to ensure code quality and speed. Use `php artisan test --compact` with a specific filename or filter.
+- Add or update tests for behavior and logic changes when a test provides meaningful regression coverage.
+- Pure copy, styling, and layout-only changes do not require new or updated tests.
+- When test coverage applies, run the affected tests and ensure they pass.
+- Test the changed behavior and its important failure modes, but do not add tests beyond them.
+- Read the `testing-best-practices` skill before writing tests.
 
 === laravel/core rules ===
 
@@ -243,10 +237,6 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
 - When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
 
-## Vite Error
-
-- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
-
 === pint/core rules ===
 
 # Laravel Pint Code Formatter
@@ -258,21 +248,17 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 # PHPUnit
 
-- This application uses PHPUnit for testing. All tests must be written as PHPUnit classes. Use `php artisan make:test --phpunit {name}` to create a new test.
-- If you see a test using "Pest", convert it to PHPUnit.
-- Every time a test has been updated, run that singular test.
-- When the tests relating to your feature are passing, ask the user if they would like to also run the entire test suite to make sure everything is still passing.
-- Tests should cover all happy paths, failure paths, and edge cases.
-- You must not remove any tests or test files from the tests directory without approval. These are not temporary or helper files; these are core to the application.
+- This project uses PHPUnit. Create tests with `php artisan make:test --phpunit {name}`.
+- Do not include the test suite directory in `{name}`. Use `SomeFeatureTest`, not `Feature/SomeFeatureTest`.
+- Read the `testing-best-practices` skill for guidance on coverage, naming, structure, dependency isolation, and review.
 
 ## Running Tests
 
-- Run the minimal number of tests, using an appropriate filter, before finalizing.
-- To run all tests: `php artisan test --compact`.
-- To run all tests in a file: `php artisan test --compact tests/Feature/ExampleTest.php`.
-- To filter on a particular test name: `php artisan test --compact --filter=testName` (recommended after making a change to a related file).
+- Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `php artisan test --compact`.
+- Rerun a test after each change to it.
+- Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
-=== tsitsishvili/documentator rules ===
+=== tsitsishvili/documentator/core rules ===
 
 ## Documentator
 
@@ -291,23 +277,28 @@ When changing an API endpoint:
   content and becomes the OpenAPI 3.2 `query.requestBody`.
 - Do not confuse HTTP `QUERY` request content with URI query parameters.
 - Add `Tsitsishvili\Documentator\Attributes` only for gaps or intentional overrides.
+- Use explicit `Callback` / `Webhook` attributes and `Response(stream: true)`
+  for out-of-band or sequential contracts; do not infer those semantics.
 - Verify with `php artisan documentator:explain METHOD /uri` and
   `php artisan documentator:check`.
 - In feature tests, use `->assertMatchesDocumentation()` on changed endpoint
-  responses.
+  responses, and `->recordAsDocumentationExample()` only when a real,
+  contract-validated example should be published.
 
 Use the **`documentator-api-docs`** skill for the full workflow, inference map,
 attribute guidance, troubleshooting, contract checks, and examples.
 
-=== tsitsishvili/elastic-audit rules ===
+=== tsitsishvili/elastic-audit/core rules ===
 
 ## Elastic Audit
 
 Elastic Audit records third-party HTTP traffic and actor/model activity in a dedicated Elasticsearch cluster. HTTP
 logs and activity logs are independent subsystems with separate configuration, queues, indexes, and dashboards.
 
-- Inspect `config/app.php`, `config/http_logs.php`, `config/activity_logs.php`, and `config/log_elasticsearch.php`
-  before changing an integration. Never edit the package files under `vendor/`.
+- Set the package up with `php artisan elastic-audit:install` (`--all` or feature flags such as `--http`, with
+  `--no-interaction`).
+- Inspect `config/app.php`, `config/http_logs.php`, `config/activity_logs.php`, `config/elastic_audit_metrics.php`, and
+  `config/log_elasticsearch.php` before changing an integration. Never edit the package files under `vendor/`.
 - Use `HttpLog::make(...)` instead of Laravel's `Http` facade when an outgoing provider request must be audited. It
   returns an `Illuminate\Http\Client\PendingRequest`, so fluent setup and single-request verbs remain available. Do not
   use Laravel `pool()` / `batch()` for audited calls because they create separate requests without this middleware.
@@ -323,17 +314,41 @@ logs and activity logs are independent subsystems with separate configuration, q
   changes. Do not use `DB::listen()` as a substitute for an activity audit trail.
 - Logging dispatches queued jobs. Keep the configured queue worker running and use `Bus::fake()` when asserting job
   dispatch in tests; unit tests should not require a live Elasticsearch cluster.
+- Optional performance monitoring is disabled by default. When enabled it records transaction/span documents for HTTP,
+  SQL, queue publish/run, commands, scheduled tasks, outbound HTTP, Redis, cache, mail, and notifications. Sampled PHP
+  profiles require Excimer (recommended) or modern XHProf and use a separate profiles index. Preserve W3C HTTP/queue
+  propagation and execution-local trace state; keep both queues running and tune sampling/thresholds.
+- Never add SQL bindings, HTTP bodies/headers/query strings, URL credentials, audit identifiers, or errors to metrics.
+  Normalize inline SQL literals and dynamic paths, and do not instrument Elastic Audit's own internals.
+- Prefer automatic function timing: `capture.functions.automatic` reads the application's own frames out of each
+  captured profile as `app.function.profiled` spans, so nothing is wrapped. Coverage is `profiles.sample_rate` and
+  sampling drivers report estimates. Reach for `Performance::measure()` only when a specific block needs exact
+  per-call numbers on every request.
+- Time application code with `Performance::measure('bounded.label', fn () => ...)`. It records an `app.function` span
+  in the current transaction, nests, and passes the return value and exceptions through. Names are indexed as
+  `keyword`, so never build one from user input or a record id. Profiles are sampled and answer a different question.
+- Elastic Audit's delivery jobs, dashboards, and asset route are excluded automatically; never re-add them. Exclude
+  application noise with `capture.http.exclude_paths`, `capture.jobs.exclude`, `capture.commands.exclude`, and
+  `capture.outgoing_http.exclude_hosts`. Each suppresses the whole unit of work, so an excluded request or job stops
+  producing child spans too. Patterns are `fnmatch()` with `FNM_NOESCAPE`; paths carry no leading slash.
 - Complete capture or terminal indexing failures emit a sanitized `AuditOperationFailed` Laravel event. It contains no
   raw exception, headers, payloads, changes, or arbitrary metadata.
 - Review redaction before capturing new headers, fields, or metadata. Treat every `redaction.allow` entry as a security
   exception because allowed values are stored in clear text.
-- Undecodable bodies default to headers plus a raw-body hash. `HTTP_LOGS_UNDECODABLE_BODY_MODE=preview` stores them in
+- Payment provider bodies are stored only with `HTTP_LOGS_PAYMENT_BODY_MODE=preview`. Queued jobs are encrypted, so
+  dispatching processes and workers must share `APP_KEY`. `ActivityLoggable` masks `$hidden` and encrypted-cast
+  attributes unless they are listed in `$activityLogOnly`.
+- Undecodable bodies default to headers plus a keyed raw-body hash. `HTTP_LOGS_UNDECODABLE_BODY_MODE=preview` stores them in
   clear text and needs explicit security review. Bodies over the 1 MB default capture cap are headers-only.
 - Successful incoming callbacks are queued in terminable middleware after the response is sent. Activity jobs dispatch
   after database commit, so rolled-back changes intentionally produce no activity document.
 - After infrastructure or configuration changes, run `php artisan elastic-audit:health`; add `--json` for deployment
   automation. Use `--all` only when aliases for disabled subsystems have also been provisioned and should be checked.
-  Install the lifecycle policy before creating HTTP or activity indexes on a fresh environment.
+  Install the lifecycle policy before creating HTTP, activity, or enabled metrics indexes on a fresh environment.
+- The optional MCP server (`laravel/mcp`, `ELASTIC_AUDIT_MCP_ENABLED`) is read-only and gated by
+  `ElasticAuditMcp::auth(fn (Request $request, string $source): bool)`, which is separate from `Dashboard::auth`. Without
+  a callback only the `local` environment is allowed. Never reuse dashboard access for it, never add write tools, and
+  never enable `include_http_bodies` without being asked. See `MCP.md`.
 - Finite `retentionDays` values must be `1`–`32767`; use `retainForever: true` for a permanent event and never pass both.
   Permanent documents are ignored by prune commands, but permanent storage also requires
   `log_elasticsearch.lifecycle.delete_enabled=false` because ILM deletes whole indexes independently.

@@ -84,6 +84,10 @@ return [
                 'elastic-audit:*',
                 'http-logs:*',
                 'activity-logs:*',
+
+                // php artisan demo:seed writes thousands of backdated demo documents;
+                // its own run must not show up among them.
+                'demo:*',
             ],
         ],
         'scheduled_tasks' => [

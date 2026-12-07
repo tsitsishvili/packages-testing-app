@@ -11,8 +11,9 @@ surrounding request behavior or exposing sensitive data.
 ## Inspect before editing
 
 1. Confirm `tsitsishvili/elastic-audit` is installed and inspect its version.
-2. Read the consuming application's `config/app.php`, `config/http_logs.php`, `config/activity_logs.php`, and
-   `config/log_elasticsearch.php`. If package config has not been published and the user wants a full setup, run:
+2. Read the consuming application's `config/app.php`, `config/http_logs.php`, `config/activity_logs.php`,
+   `config/elastic_audit_metrics.php`, and `config/log_elasticsearch.php`. If package config has not been published and
+   the user wants a full setup, run:
 
    ```bash
    php artisan vendor:publish --tag=elastic-audit
@@ -121,7 +122,9 @@ ActivityLog::record(
 Use `ActivityLoggable` on an Eloquent model only when automatic `created`, `updated`, `deleted`, `restored`, and
 `force_deleted` events are desired. Configure `$activityLogOnly` or `$activityLogExcept` to avoid noisy or sensitive
 attribute diffs. Override `activityActor()`, `activityEntityId()`, or `activityMetadata()` only when the defaults do not
-represent the application's domain.
+represent the application's domain. `$hidden` and encrypted-cast attributes are recorded as `[REDACTED]`; listing one
+in `$activityLogOnly` opts it back in, so do that only after review. `deleted` and `force_deleted` events record the
+stored row as `old` values.
 
 Activity `actorType` and `entityType` values are strings. If the application uses an enum for them, pass `->value`.
 `actorId` accepts `int|string|null`, including UUIDs, and is indexed as a keyword string. Activity jobs dispatch only
@@ -140,8 +143,9 @@ when the domain needs a more specific origin.
 - Avoid `redaction.allow` unless clear-text storage is an explicit, reviewed requirement. Allow entries override both
   built-in and configured blocking.
 - Register payment provider enum values in `http_logs.payment_provider_values` so payment-specific body handling is
-  applied.
-- Undecodable bodies default to headers plus a raw-body hash. Treat
+  applied. Payment bodies are not stored unless `HTTP_LOGS_PAYMENT_BODY_MODE=preview`.
+- Queued log jobs are encrypted. Dispatching processes and workers must share `APP_KEY`.
+- Undecodable bodies default to headers plus a keyed raw-body hash. Treat
   `HTTP_LOGS_UNDECODABLE_BODY_MODE=preview` like an allow-list exception because it stores the raw body in clear text.
 - Bodies larger than `body_capture_max_bytes` (1 MB by default) are headers-only. URL userinfo/query/fragment data is
   omitted, but payload previews and allowed fields can still contain personal or secret data.
@@ -153,16 +157,33 @@ For a fresh environment, apply infrastructure in this order:
 ```bash
 php artisan elastic-audit:lifecycle-policy
 php artisan http-logs:create-index       # when HTTP logs are enabled
-
 php artisan activity-logs:create-index   # when activity logs are enabled
-
+php artisan elastic-audit:metrics:create-index  # when metrics are enabled
+php artisan elastic-audit:profiles:create-index # when profiles are enabled
 php artisan elastic-audit:health
 ```
 
 The plain health command validates enabled subsystems. Add `--json` for deployment automation. Use `--all` only when
-aliases for disabled subsystems have also been provisioned and should be checked. Keep a worker running for `HTTP_LOGS_QUEUE` and
-`ACTIVITY_LOGS_QUEUE`; capture dispatches jobs rather than indexing synchronously. Default document retention comes
-from each subsystem's `retention_days` / `retain_forever` config. Pass `retentionDays` for a finite override or
+aliases for disabled subsystems have also been provisioned and should be checked. Keep a worker running for
+`HTTP_LOGS_QUEUE`, `ACTIVITY_LOGS_QUEUE`, `ELASTIC_AUDIT_METRICS_QUEUE`, and `ELASTIC_AUDIT_PROFILES_QUEUE` when the
+respective subsystems are enabled; capture dispatches jobs rather than indexing synchronously. Performance monitoring
+uses explicit transaction/span documents for HTTP, queries, queue publish/run, commands, scheduled tasks, outbound
+HTTP, Redis, cache, mail, and notifications. Profiles prefer Excimer, optionally use modern XHProf, and live in a
+separate index. Preserve W3C HTTP/queue propagation and execution-local trace state.
+Prefer automatic function timing: `capture.functions.automatic` turns the application's own profiler frames into
+`app.function.profiled` spans with real `Class::method` names, so no wrapping is needed; its coverage is
+`profiles.sample_rate` and sampling drivers report estimates.
+Time a specific block exactly with `Performance::measure('bounded.label', fn () => ...)`, which records a nested
+`app.function` span and passes the callback's return value and exceptions through unchanged; span names are indexed as
+`keyword`, so never derive one from user input or a record id.
+Keep SQL bindings, HTTP bodies/headers/query strings, URL credentials, audit identifiers, and errors out of metrics;
+never instrument Elastic Audit's own capture/indexing internals. Its delivery jobs, dashboards, and asset route are
+excluded automatically. Exclude application noise with `capture.http.exclude_paths`, `capture.jobs.exclude`,
+`capture.commands.exclude`, and `capture.outgoing_http.exclude_hosts`; each suppresses the whole unit of work, so an
+excluded request or job produces no child spans either. Patterns use `fnmatch()` with `FNM_NOESCAPE`, and paths carry
+no leading slash. Default audit document retention comes from each audit
+subsystem's `retention_days` / `retain_forever` config. Pass `retentionDays`
+for a finite override or
 `retainForever: true` for a permanent event; never pass both. Permanent documents are ignored by prune commands, but
 permanent storage also requires `log_elasticsearch.lifecycle.delete_enabled=false` because ILM deletes whole indexes
 independently. Finite values must be `1`–`32767`. Configure dashboard authorization with `Dashboard::auth(...)` before

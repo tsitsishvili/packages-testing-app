@@ -15,7 +15,10 @@
     ],
     "sail": false,
     "skills": [
+        "infer-conventions",
+        "deploying-to-cloud",
         "laravel-best-practices",
+        "testing-best-practices",
         "tailwindcss-development",
         "laravel-actions",
         "laravel-query-builder",
