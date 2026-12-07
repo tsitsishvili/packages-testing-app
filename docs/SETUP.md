@@ -7,9 +7,9 @@ This guide covers two supported development profiles:
 - **Full integration:** MySQL, Elasticsearch, queued audit indexing,
   Documentator, dashboards, and scheduled commands.
 
-The repository does not include a Docker Compose or Sail service definition, so
-the database and Elasticsearch services must already be reachable from the
-host.
+`docker-compose.yaml` provides Elasticsearch and Kibana for the full profile.
+It does not provide MySQL or the application itself, so the database must
+already be reachable from the host.
 
 ## Prerequisites
 
@@ -64,6 +64,17 @@ ACTIVITY_LOGS_ENABLED=false
 The API, Documentator generation commands, and PHPUnit suite remain usable.
 
 ### Full integration profile
+
+Start Elasticsearch and Kibana, or skip this and point the settings below at
+an existing cluster:
+
+```bash
+docker compose up -d --wait
+```
+
+The command returns once both services are ready. Elasticsearch listens on
+`localhost:9200` and Kibana on `localhost:5601`, with security disabled and
+both ports bound to the local machine only.
 
 Keep both audit producers enabled and configure the Elasticsearch connection:
 

@@ -1,4 +1,19 @@
+# Local Elasticsearch and Kibana for the full integration profile (docs/SETUP.md).
+# Development only: security is off, so both ports are bound to this machine alone.
+#
+#   docker compose up -d --wait   start, and return once both are ready
+#   docker compose down           stop (add -v to delete the indexes too)
+#
+# If the ports are taken, move them and point LOG_ELASTICSEARCH_PORT at the new one:
+#   ES_PORT=9201 KIBANA_PORT=5602 docker compose up -d --wait
 name: packages
+
+# Probe every 2s while a service boots, so `up --wait` returns the moment it is ready, then back off.
+x-probe: &probe
+  start_period: 5m
+  start_interval: 2s
+  interval: 30s
+  timeout: 10s
 
 services:
   elasticsearch:
@@ -15,9 +30,7 @@ services:
     healthcheck:
       # Yellow is the normal state of a single node: replicas have nowhere to go.
       test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' > /dev/null"]
-      interval: 10s
-      timeout: 10s
-      retries: 30
+      <<: *probe
 
   kibana:
     image: docker.elastic.co/kibana/kibana:9.5.2
@@ -29,6 +42,10 @@ services:
     depends_on:
       elasticsearch:
         condition: service_healthy
+    healthcheck:
+      # Without this, `up --wait` returns while Kibana is still booting.
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status > /dev/null"]
+      <<: *probe
 
 volumes:
   esdata:
