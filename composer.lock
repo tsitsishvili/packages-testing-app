@@ -7416,16 +7416,16 @@
         },
         {
             "name": "tsitsishvili/documentator",
-            "version": "v2.4.0",
+            "version": "v2.5.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/tsitsishvili/documentator.git",
-                "reference": "7d8922c1a26e529074bd6df22d87237c3f99d502"
+                "reference": "3455484ea76b7423739223b3ed73da34313d086b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/tsitsishvili/documentator/zipball/7d8922c1a26e529074bd6df22d87237c3f99d502",
-                "reference": "7d8922c1a26e529074bd6df22d87237c3f99d502",
+                "url": "https://api.github.com/repos/tsitsishvili/documentator/zipball/3455484ea76b7423739223b3ed73da34313d086b",
+                "reference": "3455484ea76b7423739223b3ed73da34313d086b",
                 "shasum": ""
             },
             "require": {
@@ -7494,9 +7494,9 @@
             ],
             "support": {
                 "issues": "https://github.com/tsitsishvili/documentator/issues",
-                "source": "https://github.com/tsitsishvili/documentator/tree/v2.4.0"
+                "source": "https://github.com/tsitsishvili/documentator/tree/v2.5.0"
             },
-            "time": "2026-11-27T18:34:46+00:00"
+            "time": "2026-12-07T10:26:51+00:00"
         },
         {
             "name": "tsitsishvili/elastic-audit",
