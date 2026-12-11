@@ -24,7 +24,7 @@
         "spatie/laravel-data": "^4.23",
         "spatie/laravel-json-api-paginate": "^2.0",
         "spatie/laravel-query-builder": "^7.3",
-        "tsitsishvili/documentator": "^2.2",
+        "tsitsishvili/documentator": "^3.0",
         "tsitsishvili/elastic-audit": "^6.1"
     },
     "require-dev": {

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d27a0468a7f8f1e7d8d8bacff55c0dd0",
+    "content-hash": "d787ffc587b6a346e9fc098c69bd71db",
     "packages": [
         {
             "name": "brick/math",
@@ -7515,29 +7515,29 @@
         },
         {
             "name": "tsitsishvili/documentator",
-            "version": "v2.5.0",
+            "version": "v3.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/tsitsishvili/documentator.git",
-                "reference": "3455484ea76b7423739223b3ed73da34313d086b"
+                "reference": "1d56c18ca084b8549f8d693950b80527513af2e2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/tsitsishvili/documentator/zipball/3455484ea76b7423739223b3ed73da34313d086b",
-                "reference": "3455484ea76b7423739223b3ed73da34313d086b",
+                "url": "https://api.github.com/repos/tsitsishvili/documentator/zipball/1d56c18ca084b8549f8d693950b80527513af2e2",
+                "reference": "1d56c18ca084b8549f8d693950b80527513af2e2",
                 "shasum": ""
             },
             "require": {
-                "illuminate/console": "^12.0 || ^13.0",
-                "illuminate/routing": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/console": "^13.0",
+                "illuminate/routing": "^13.0",
+                "illuminate/support": "^13.0",
                 "nikic/php-parser": "^5.0",
-                "php": "^8.2"
+                "php": "^8.3"
             },
             "require-dev": {
                 "larastan/larastan": "^3.0",
                 "laravel/pint": "^1.18",
-                "orchestra/testbench": "^10.0 || ^11.0",
+                "orchestra/testbench": "^11.0",
                 "pestphp/pest": "^3.0",
                 "phpstan/phpstan": "^2.0",
                 "spatie/laravel-data": "^4.23"
@@ -7593,10 +7593,10 @@
             ],
             "support": {
                 "issues": "https://github.com/tsitsishvili/documentator/issues",
-                "source": "https://github.com/tsitsishvili/documentator/tree/v2.5.0"
+                "source": "https://github.com/tsitsishvili/documentator/tree/v3.0.0"
             },
-            "time": "2026-12-07T10:26:51+00:00",
-            "published-time": "2026-12-07T10:27:25+00:00"
+            "time": "2026-12-11T06:42:59+00:00",
+            "published-time": "2026-12-11T06:43:33+00:00"
         },
         {
             "name": "tsitsishvili/elastic-audit",
