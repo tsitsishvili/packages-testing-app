@@ -7600,16 +7600,16 @@
         },
         {
             "name": "tsitsishvili/elastic-audit",
-            "version": "v6.1.0",
+            "version": "v6.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/tsitsishvili/elastic-audit.git",
-                "reference": "49ce7508a41336b400635e2ca324e0ddc4d091cd"
+                "reference": "9d2713bb5a9320daf332c25e30ff29259a4e9aa9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/tsitsishvili/elastic-audit/zipball/49ce7508a41336b400635e2ca324e0ddc4d091cd",
-                "reference": "49ce7508a41336b400635e2ca324e0ddc4d091cd",
+                "url": "https://api.github.com/repos/tsitsishvili/elastic-audit/zipball/9d2713bb5a9320daf332c25e30ff29259a4e9aa9",
+                "reference": "9d2713bb5a9320daf332c25e30ff29259a4e9aa9",
                 "shasum": ""
             },
             "require": {
@@ -7677,10 +7677,10 @@
             ],
             "support": {
                 "issues": "https://github.com/tsitsishvili/elastic-audit/issues",
-                "source": "https://github.com/tsitsishvili/elastic-audit/tree/v6.1.0"
+                "source": "https://github.com/tsitsishvili/elastic-audit/tree/v6.1.1"
             },
-            "time": "2026-12-07T10:13:10+00:00",
-            "published-time": "2026-12-07T10:13:58+00:00"
+            "time": "2026-12-11T06:29:37+00:00",
+            "published-time": "2026-12-11T06:46:48+00:00"
         },
         {
             "name": "vlucas/phpdotenv",
