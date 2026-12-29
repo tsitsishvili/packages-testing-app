@@ -97,19 +97,38 @@ class SeedDemoDashboardData extends Command
 
     private SensitiveDataRedactor $activityRedactor;
 
-    public function __construct(
-        private readonly HttpLogIndexer $httpIndexer,
-        private readonly ActivityLogIndexer $activityIndexer,
-        private readonly MetricsIndexer $metricsIndexer,
-        private readonly ProfileIndexer $profileIndexer,
-        private readonly LogElasticsearchClientInterface $client,
-        private readonly HttpPayloadRedactorResolver $redactors,
-    ) {
-        parent::__construct();
-    }
+    private HttpLogIndexer $httpIndexer;
 
-    public function handle(): int
-    {
+    private ActivityLogIndexer $activityIndexer;
+
+    private MetricsIndexer $metricsIndexer;
+
+    private ProfileIndexer $profileIndexer;
+
+    private LogElasticsearchClientInterface $client;
+
+    private HttpPayloadRedactorResolver $redactors;
+
+    /**
+     * The storage services are injected here and not into the constructor: Artisan builds every
+     * command as the console boots, and that must not build the indexers and their Elasticsearch
+     * client for commands that never write to them.
+     */
+    public function handle(
+        HttpLogIndexer $httpIndexer,
+        ActivityLogIndexer $activityIndexer,
+        MetricsIndexer $metricsIndexer,
+        ProfileIndexer $profileIndexer,
+        LogElasticsearchClientInterface $client,
+        HttpPayloadRedactorResolver $redactors,
+    ): int {
+        $this->httpIndexer = $httpIndexer;
+        $this->activityIndexer = $activityIndexer;
+        $this->metricsIndexer = $metricsIndexer;
+        $this->profileIndexer = $profileIndexer;
+        $this->client = $client;
+        $this->redactors = $redactors;
+
         $missing = array_filter([
             'http_logs.index_alias_write', 'activity_logs.index_alias_write',
             'elastic_audit_metrics.index_alias_write', 'elastic_audit_metrics.profiles.index_alias_write',

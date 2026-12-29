@@ -107,6 +107,51 @@ class DocumentatorGenerationTest extends TestCase
         $this->assertContains('password_confirmation', $schema['required']);
     }
 
+    public function test_it_documents_the_order_placed_callback_with_the_order_payload(): void
+    {
+        $spec = $this->openApi();
+        $store = $spec['paths']['/api/orders']['post'];
+        $callback = $store['callbacks']['orderPlaced']['{$request.body#/callback_url}']['post'];
+
+        // The runtime expression must point at a field the request body really has.
+        $this->assertArrayHasKey(
+            'callback_url',
+            $store['requestBody']['content']['application/json']['schema']['properties'],
+        );
+        $payload = $this->payloadProperties($callback);
+        $this->assertSame(
+            ['id', 'reference', 'status', 'currency', 'priority', 'total', 'notes', 'placed_at', 'created_at'],
+            array_keys($payload),
+        );
+        // The two fields resource inference gets wrong for OrderResource: a
+        // `decimal:2` total is serialized as a string, and notes may be null.
+        $this->assertSame('string', $payload['total']['type']);
+        $this->assertSame(['string', 'null'], $payload['notes']['type']);
+    }
+
+    public function test_it_documents_the_order_shipped_webhook_in_the_unversioned_section(): void
+    {
+        $spec = $this->openApi();
+        $webhook = $spec['webhooks']['order.shipped']['post'];
+
+        $this->assertSame(
+            ['event', 'order_id', 'reference', 'tracking_number', 'carrier', 'shipped_at'],
+            array_keys($this->payloadProperties($webhook)),
+        );
+        $this->assertSame('API', $webhook['x-documentator-section']);
+    }
+
+    /**
+     * The properties of an out-of-band operation's JSON payload.
+     *
+     * @param  array<string, mixed>  $operation
+     * @return array<string, mixed>
+     */
+    private function payloadProperties(array $operation): array
+    {
+        return $operation['requestBody']['content']['application/json']['schema']['properties'];
+    }
+
     public function test_it_omits_contract_features_the_application_does_not_implement(): void
     {
         $spec = $this->openApi();

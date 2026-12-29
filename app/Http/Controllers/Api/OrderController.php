@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ShipOrderRequest;
 use App\Http\Requests\UpdateOrderRequest;
 use App\Http\Resources\OrderResource;
+use App\Jobs\DeliverOrderEvent;
 use App\Models\Order;
 use App\Models\Shipment;
 use App\Repositories\OrderRepository;
@@ -19,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Tsitsishvili\Documentator\Attributes\Authenticated;
+use Tsitsishvili\Documentator\Attributes\Callback;
 use Tsitsishvili\Documentator\Attributes\Deprecated;
 use Tsitsishvili\Documentator\Attributes\Description;
 use Tsitsishvili\Documentator\Attributes\Group;
@@ -26,6 +28,7 @@ use Tsitsishvili\Documentator\Attributes\Hidden;
 use Tsitsishvili\Documentator\Attributes\PathParam;
 use Tsitsishvili\Documentator\Attributes\Response as ApiResponse;
 use Tsitsishvili\Documentator\Attributes\Summary;
+use Tsitsishvili\Documentator\Attributes\Webhook;
 
 /**
  * Every endpoint here is authenticated (class-level #[Authenticated]) and tagged
@@ -53,6 +56,13 @@ class OrderController extends Controller
         'created_at' => '2026-08-04T12:00:00.000000Z',
         'updated_at' => '2026-08-04T12:00:00.000000Z',
     ];
+
+    /**
+     * The wire shape of OrderResource, which is what the `orderPlaced` callback
+     * posts. It is spelled out because `resource: OrderResource::class` would
+     * document the `decimal:2` total as a number and `notes` as non-nullable.
+     */
+    private const string ORDER_PLACED_CALLBACK_TYPE = 'array{id: int, reference: string, status: string, currency: string, priority: int, total: string, notes: string|null, placed_at: date-time, created_at: date-time}';
 
     public function __construct(
         private readonly OrderService $service,
@@ -83,11 +93,27 @@ class OrderController extends Controller
      * Place an order.
      *
      * Creates an order for the authenticated user and prices every requested
-     * line from the server-side product catalog.
+     * line from the server-side product catalog. When `callback_url` is sent,
+     * a summary of the created order is also posted to that URL.
      */
+    #[Callback(
+        name: 'orderPlaced',
+        expression: '{$request.body#/callback_url}',
+        type: self::ORDER_PLACED_CALLBACK_TYPE,
+        responseStatus: 204,
+        responseDescription: 'Callback received. The response is not inspected.',
+        summary: 'Order placed',
+        description: 'Sent once, shortly after the order is created, with the order summary used by the order listing (no line items). Delivery is best effort: a failed or rejected request is not retried, and redirects are not followed.',
+    )]
     public function store(CreateOrderData $data): OrderData
     {
         $order = $this->service->place($data, request()->user());
+
+        // The URL was validated against the deployment's allow-list on the way
+        // in (CreateOrderData), so it is safe to request from the server.
+        if ($data->callback_url !== null) {
+            DeliverOrderEvent::dispatch($data->callback_url, OrderResource::make($order)->resolve());
+        }
 
         return OrderData::fromModel($order);
     }
@@ -146,6 +172,14 @@ class OrderController extends Controller
     #[Summary('Ship an order')]
     #[Description('Creates a shipment, marks the order shipped, and returns the shipment. Send `multipart/form-data` when attaching the optional label image.')]
     #[ApiResponse(status: 201, type: self::SHIPMENT_RESPONSE_TYPE, description: 'Shipment created.', example: self::SHIPMENT_RESPONSE_EXAMPLE)]
+    #[Webhook(
+        name: 'order.shipped',
+        type: 'array{event: string, order_id: int, reference: string, tracking_number: string, carrier: string, shipped_at: date-time}',
+        responseStatus: 204,
+        responseDescription: 'Webhook received. The response is not inspected.',
+        summary: 'Order shipped',
+        description: 'Sent to the deployment\'s configured webhook URL each time an order is shipped. `event` is always `order.shipped`. Delivery is best effort: a failed or rejected request is not retried.',
+    )]
     public function ship(ShipOrderRequest $request, Order $order): Shipment
     {
         $shipment = $order->shipment()->create([
@@ -160,6 +194,19 @@ class OrderController extends Controller
         ]);
 
         $order->update(['status' => OrderStatus::Shipped]);
+
+        $webhookUrl = config('services.order_events.webhook_url');
+
+        if (filled($webhookUrl)) {
+            DeliverOrderEvent::dispatch($webhookUrl, [
+                'event' => 'order.shipped',
+                'order_id' => $order->id,
+                'reference' => $order->reference,
+                'tracking_number' => $shipment->tracking_number,
+                'carrier' => $shipment->carrier,
+                'shipped_at' => $shipment->shipped_at->toJSON(),
+            ]);
+        }
 
         return $shipment;
     }
