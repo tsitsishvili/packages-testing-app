@@ -70,8 +70,9 @@ class ElasticAuditCommandsTest extends ElasticAuditTestCase
             'aggregations' => ['retention_buckets' => ['buckets' => []]],
         ];
 
+        // Since elastic-audit 7.0 the command reports one total, whatever the store deleted.
         $this->artisan('http-logs:prune')
-            ->expectsOutputToContain('Nothing to prune')
+            ->expectsOutputToContain('Deleted 0 records.')
             ->assertSuccessful();
 
         $this->assertEmpty($this->es->deleteByQueryCalls);

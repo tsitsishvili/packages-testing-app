@@ -39,8 +39,17 @@ the UI in an untrusted environment.
 - Public product reads and authenticated product writes under `/api`.
 - A distinct product representation under `/api/v2`.
 - Authenticated order creation, filtering, lifecycle operations, file upload,
-  and shipment responses.
+  and shipment responses. Operations on a single order are limited to the user
+  who placed it (`App\Policies\OrderPolicy`), and Documentator infers their
+  `403` response from the `Gate::authorize()` and Form Request `authorize()`
+  calls.
 - Newsletter-payload validation and a simulated payment-provider webhook.
+- Two outbound order events, each sent by real application code: the
+  `orderPlaced` callback (`#[Callback]` on `POST /api/orders`, posted to the
+  request's `callback_url`) and the `order.shipped` webhook (`#[Webhook]` on
+  `POST /api/orders/{order}/ship`, posted to `ORDER_WEBHOOK_URL`). The explorer
+  shows the callback on the operation's page and the webhook under
+  **Webhook events** in the API section only.
 - A reconciliation fixture that is intentionally hidden from generated
   documentation with `#[Hidden]`. Hiding documentation does not add route
   authorization.
@@ -74,6 +83,28 @@ same typed criteria as ordinary URI query parameters.
 
 Keep `QUERY` safe and idempotent. It is used here for structured searches, not
 for mutations.
+
+## Order callback and webhook
+
+Both events are delivered by the queued `App\Jobs\DeliverOrderEvent` job as one
+best-effort `POST`: failures are logged, never retried, and redirects are not
+followed.
+
+| Event | Declared on | Destination | Configuration |
+| --- | --- | --- | --- |
+| `orderPlaced` callback | `POST /api/orders` | The request's `callback_url` | `ORDER_CALLBACK_HOSTS` |
+| `order.shipped` webhook | `POST /api/orders/{order}/ship` | A fixed URL | `ORDER_WEBHOOK_URL` |
+
+`callback_url` is supplied by the API caller and then requested by the server,
+so it is restricted: it must be an `https` URL without credentials whose host is
+listed in `ORDER_CALLBACK_HOSTS` (comma-separated). The list is empty by default,
+which rejects every callback URL with `422`. To try the callback locally, add a
+request-inspection host you control to that list.
+
+Neither payload is described with `resource:`. The callback posts the
+`OrderResource` fields, but its documented shape is an explicit type string
+because resource inference reports the `decimal:2` total as a number and `notes`
+as non-nullable.
 
 ## Verify and export the contract
 

@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Packages;
 
+use App\Models\Product;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Sleep;
+use Tests\Fixtures\RecordingElasticsearchClient;
+use Tsitsishvili\ElasticAudit\Services\Elasticsearch\LogElasticsearchClientInterface;
 use Tsitsishvili\ElasticAudit\Services\MetricsIndexer;
 use Tsitsishvili\ElasticAudit\Services\ProfileIndexer;
 
@@ -17,6 +22,9 @@ class SeedDemoDashboardDataTest extends ElasticAuditTestCase
 {
     private const DEMO_SERVICES = ['storefront', 'backoffice', 'worker'];
 
+    /** The fields these tests read from a bulk-written document. */
+    private const ASSERTED_FIELDS = ['@timestamp', 'service', 'provider', 'actor', 'kind'];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -24,6 +32,12 @@ class SeedDemoDashboardDataTest extends ElasticAuditTestCase
         $this->app->forgetInstance(MetricsIndexer::class);
         $this->app->forgetInstance(ProfileIndexer::class);
         $this->es->aliasExists = true;
+
+        // A seeded day is about 6,000 documents, some 25 MB if the recorder kept each one whole.
+        $this->es->bulkReducer = fn (array $params): array => array_map(
+            fn (array $document): array => Arr::only($document, self::ASSERTED_FIELDS),
+            $this->documentsOf($params),
+        );
 
         // A weekday afternoon: with the command's fixed seed the run is the same every time, and it
         // includes backoffice edits, which a weekend would leave out.
@@ -51,6 +65,22 @@ class SeedDemoDashboardDataTest extends ElasticAuditTestCase
         $this->assertSame([], $this->es->deleteByQueryCalls);
     }
 
+    public function test_audit_writes_reach_a_client_bound_after_the_console_has_booted(): void
+    {
+        config(['activity_logs.enabled' => true]);
+        $boundAfterBoot = new RecordingElasticsearchClient;
+
+        // Artisan builds every command as it boots, which an eager RefreshDatabase does during setUp(),
+        // before the base test case binds its no-op client. A command holding the indexers would pin
+        // them to whichever client was bound at that moment: in a test, the real cluster.
+        $this->app->make(Kernel::class)->all();
+        $this->app->instance(LogElasticsearchClientInterface::class, $boundAfterBoot);
+        Product::factory()->create();
+
+        $this->assertCount(1, $boundAfterBoot->indexCalls);
+        $this->assertSame([], $this->es->indexCalls);
+    }
+
     public function test_it_writes_backdated_documents_under_the_demo_service_names_only(): void
     {
         $this->artisan('demo:seed', ['--days' => 1])->assertSuccessful();
@@ -76,18 +106,43 @@ class SeedDemoDashboardDataTest extends ElasticAuditTestCase
 
     public function test_demo_payloads_are_redacted_like_real_capture(): void
     {
+        $redacted = [
+            '"card":"[REDACTED]"',
+            '"Authorization":"[REDACTED]"',
+            '"otp_code":"[REDACTED]"',
+            // An activity diff keeps its {old, new} shape with both sides redacted.
+            '"email":{"old":"[REDACTED]","new":"[REDACTED]"}',
+        ];
+        $secrets = ['4242424242424242', 'sk_test_', '@example.'];
+
+        // This test reads the payloads, so each document is searched as it is written and only
+        // the fragments it carries are kept.
+        $this->es->bulkReducer = function (array $params) use ($redacted, $secrets): array {
+            $found = [];
+
+            foreach ($this->documentsOf($params) as $document) {
+                $stored = (string) json_encode($document);
+
+                foreach ([...$redacted, ...$secrets] as $fragment) {
+                    if (str_contains($stored, $fragment)) {
+                        $found[$fragment] = true;
+                    }
+                }
+            }
+
+            return array_keys($found);
+        };
+
         $this->artisan('demo:seed', ['--days' => 1])->assertSuccessful();
 
-        $stored = (string) json_encode($this->bulkDocuments());
+        $found = array_merge(...$this->es->bulkCalls);
 
-        $this->assertStringContainsString('"card":"[REDACTED]"', $stored);
-        $this->assertStringContainsString('"Authorization":"[REDACTED]"', $stored);
-        $this->assertStringContainsString('"otp_code":"[REDACTED]"', $stored);
-        // An activity diff keeps its {old, new} shape with both sides redacted.
-        $this->assertStringContainsString('"email":{"old":"[REDACTED]","new":"[REDACTED]"}', $stored);
+        foreach ($redacted as $fragment) {
+            $this->assertContains($fragment, $found);
+        }
 
-        foreach (['4242424242424242', 'sk_test_', '@example.'] as $secret) {
-            $this->assertStringNotContainsString($secret, $stored);
+        foreach ($secrets as $secret) {
+            $this->assertNotContains($secret, $found);
         }
     }
 
@@ -150,22 +205,31 @@ class SeedDemoDashboardDataTest extends ElasticAuditTestCase
     }
 
     /**
-     * The documents of every bulk request: bodies alternate an action line and a document.
+     * The documents of one bulk request: its body alternates an action line and a document.
+     *
+     * @param  array{body: array<int, array<string, mixed>>}  $params
+     * @return list<array<string, mixed>>
+     */
+    private function documentsOf(array $params): array
+    {
+        $documents = [];
+
+        foreach (array_values($params['body']) as $position => $line) {
+            if ($position % 2 === 1) {
+                $documents[] = $line;
+            }
+        }
+
+        return $documents;
+    }
+
+    /**
+     * What the recorder kept of every bulk-written document: its asserted fields.
      *
      * @return list<array<string, mixed>>
      */
     private function bulkDocuments(): array
     {
-        $documents = [];
-
-        foreach ($this->es->bulkCalls as $call) {
-            foreach (array_values($call['body']) as $position => $line) {
-                if ($position % 2 === 1) {
-                    $documents[] = $line;
-                }
-            }
-        }
-
-        return $documents;
+        return array_merge(...$this->es->bulkCalls);
     }
 }

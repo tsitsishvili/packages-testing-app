@@ -9,6 +9,8 @@ use App\Models\Shipment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class OrderApiTest extends TestCase
@@ -72,6 +74,111 @@ class OrderApiTest extends TestCase
         $this->postJson('/api/orders', [])->assertUnauthorized();
     }
 
+    public function test_placing_an_order_with_a_callback_url_posts_the_order_to_it(): void
+    {
+        config(['services.order_events.callback_hosts' => ['hooks.example.test']]);
+        Http::fake(['hooks.example.test/*' => Http::response(status: 204)]);
+        $this->travelTo('2026-08-04 12:00:00');
+        $user = User::factory()->create();
+        $product = Product::factory()->create(['price' => 25.00]);
+
+        $response = $this->actingAs($user)->postJson('/api/orders', [
+            'currency' => 'USD',
+            'priority' => 1,
+            'items' => [['product_id' => $product->id, 'quantity' => 2]],
+            'callback_url' => 'https://hooks.example.test/orders',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('total', 50)
+            ->assertMatchesDocumentation();
+
+        // The body on the wire, not the PHP array the client was handed.
+        [$callback] = Http::recorded()->sole();
+        $this->assertSame('POST', $callback->method());
+        $this->assertSame('https://hooks.example.test/orders', $callback->url());
+        $this->assertSame([
+            'id' => $response->json('id'),
+            'reference' => $response->json('reference'),
+            'status' => 'pending',
+            'currency' => 'USD',
+            'priority' => 1,
+            'total' => '50.00',
+            'notes' => null,
+            'placed_at' => '2026-08-04T12:00:00.000000Z',
+            'created_at' => '2026-08-04T12:00:00.000000Z',
+        ], json_decode($callback->body(), true));
+    }
+
+    public function test_placing_an_order_without_a_callback_url_sends_no_request(): void
+    {
+        Http::fake();
+        $user = User::factory()->create();
+        $product = Product::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/orders', [
+            'currency' => 'USD',
+            'priority' => 1,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        ])->assertCreated();
+
+        Http::assertNothingSent();
+    }
+
+    /**
+     * @param  array<int, string>  $allowedHosts
+     */
+    #[DataProvider('rejectedCallbackUrls')]
+    public function test_returns_422_and_places_no_order_when_the_callback_url_is_not_allowed(array $allowedHosts, string $callbackUrl): void
+    {
+        config(['services.order_events.callback_hosts' => $allowedHosts]);
+        Http::fake();
+        $user = User::factory()->create();
+        $product = Product::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/orders', [
+            'currency' => 'USD',
+            'priority' => 1,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'callback_url' => $callbackUrl,
+        ])->assertUnprocessable()->assertJsonValidationErrorFor('callback_url');
+
+        $this->assertDatabaseCount('orders', 0);
+        Http::assertNothingSent();
+    }
+
+    /**
+     * @return array<string, array{array<int, string>, string}>
+     */
+    public static function rejectedCallbackUrls(): array
+    {
+        return [
+            'no host is allow-listed' => [[], 'https://hooks.example.test/orders'],
+            'host outside the allow-list' => [['hooks.example.test'], 'https://attacker.example.test/orders'],
+            'plain http on an allowed host' => [['hooks.example.test'], 'http://hooks.example.test/orders'],
+            'allowed host as a prefix of another host' => [['hooks.example.test'], 'https://hooks.example.test.attacker.example/orders'],
+            'allowed host in the userinfo' => [['hooks.example.test'], 'https://hooks.example.test@attacker.example.test/orders'],
+            'credentials before an allowed host' => [['hooks.example.test'], 'https://user:secret@hooks.example.test/orders'],
+        ];
+    }
+
+    public function test_an_unreachable_callback_receiver_does_not_fail_the_order(): void
+    {
+        config(['services.order_events.callback_hosts' => ['hooks.example.test']]);
+        Http::fake(['hooks.example.test/*' => Http::failedConnection()]);
+        $user = User::factory()->create();
+        $product = Product::factory()->create();
+
+        $this->actingAs($user)->postJson('/api/orders', [
+            'currency' => 'USD',
+            'priority' => 1,
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+            'callback_url' => 'https://hooks.example.test/orders',
+        ])->assertCreated();
+
+        $this->assertDatabaseCount('orders', 1);
+    }
+
     public function test_it_lists_and_filters_a_users_orders(): void
     {
         $user = User::factory()->create();
@@ -102,6 +209,53 @@ class OrderApiTest extends TestCase
     {
         $this->json('QUERY', '/api/orders', ['status' => 'paid'])
             ->assertUnauthorized();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    #[DataProvider('singleOrderEndpoints')]
+    public function test_returns_403_and_changes_nothing_when_the_order_belongs_to_another_user(string $method, string $path, array $payload): void
+    {
+        config(['services.order_events.webhook_url' => 'https://hooks.example.test/events']);
+        Http::fake();
+        $order = Order::factory()->create(['status' => OrderStatus::Pending]);
+        $intruder = User::factory()->create();
+
+        $this->actingAs($intruder)
+            ->json($method, "/api/orders/{$order->id}{$path}", $payload)
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending']);
+        $this->assertDatabaseCount('shipments', 0);
+        Http::assertNothingSent();
+    }
+
+    /**
+     * @return array<string, array{string, string, array<string, mixed>}>
+     */
+    public static function singleOrderEndpoints(): array
+    {
+        $shipment = [
+            'tracking_number' => 'AB123456789CD',
+            'carrier' => 'fedex',
+            'weight_grams' => '1500',
+            'declared_value' => '199.99',
+            'parcel_count' => 2,
+            'origin_ip' => '10.0.0.1',
+        ];
+
+        return [
+            'show' => ['GET', '', []],
+            'update' => ['PUT', '', ['status' => 'shipped']],
+            'delete' => ['DELETE', '', []],
+            'cancel' => ['POST', '/cancel', []],
+            'ship' => ['POST', '/ship', $shipment],
+            // Authorization must be decided before the payload is validated.
+            'ship with an invalid payload' => ['POST', '/ship', []],
+            'show the shipment' => ['GET', '/shipment', []],
+            'reconcile' => ['POST', '/reconcile', []],
+        ];
     }
 
     public function test_it_shows_an_order_with_its_lines(): void
@@ -205,6 +359,55 @@ class OrderApiTest extends TestCase
 
         $this->assertDatabaseHas('shipments', ['order_id' => $order->id, 'carrier' => 'fedex']);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'shipped']);
+    }
+
+    public function test_shipping_an_order_posts_the_order_shipped_webhook(): void
+    {
+        config(['services.order_events.webhook_url' => 'https://hooks.example.test/events']);
+        Http::fake(['hooks.example.test/*' => Http::response(status: 204)]);
+        $this->travelTo('2026-08-04 12:00:00');
+        $user = User::factory()->create();
+        $order = Order::factory()->for($user)->create(['reference' => 'ORD-WEBHOOK001']);
+
+        $this->actingAs($user)->postJson("/api/orders/{$order->id}/ship", [
+            'tracking_number' => 'AB123456789CD',
+            'carrier' => 'fedex',
+            'weight_grams' => '1500',
+            'declared_value' => '199.99',
+            'parcel_count' => 2,
+            'origin_ip' => '10.0.0.1',
+        ])->assertCreated();
+
+        [$webhook] = Http::recorded()->sole();
+        $this->assertSame('POST', $webhook->method());
+        $this->assertSame('https://hooks.example.test/events', $webhook->url());
+        $this->assertSame([
+            'event' => 'order.shipped',
+            'order_id' => $order->id,
+            'reference' => 'ORD-WEBHOOK001',
+            'tracking_number' => 'AB123456789CD',
+            'carrier' => 'fedex',
+            'shipped_at' => '2026-08-04T12:00:00.000000Z',
+        ], json_decode($webhook->body(), true));
+    }
+
+    public function test_shipping_an_order_sends_no_webhook_when_no_url_is_configured(): void
+    {
+        config(['services.order_events.webhook_url' => null]);
+        Http::fake();
+        $user = User::factory()->create();
+        $order = Order::factory()->for($user)->create();
+
+        $this->actingAs($user)->postJson("/api/orders/{$order->id}/ship", [
+            'tracking_number' => 'AB123456789CD',
+            'carrier' => 'fedex',
+            'weight_grams' => '1500',
+            'declared_value' => '199.99',
+            'parcel_count' => 2,
+            'origin_ip' => '10.0.0.1',
+        ])->assertCreated();
+
+        Http::assertNothingSent();
     }
 
     public function test_it_rejects_a_shipment_with_an_invalid_tracking_number_or_ip(): void

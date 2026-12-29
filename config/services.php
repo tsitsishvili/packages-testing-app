@@ -35,4 +35,24 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Order events
+    |--------------------------------------------------------------------------
+    |
+    | Outbound order notifications sent to API consumers. `webhook_url` receives
+    | the `order.shipped` webhook; leave it empty to send none. `callback_hosts`
+    | is the comma-separated allow-list of hosts an order's `callback_url` may
+    | point at. It is empty by default, which rejects every callback URL, so the
+    | server never requests a caller-supplied address the operator did not allow.
+    |
+    */
+
+    'order_events' => [
+        'webhook_url' => env('ORDER_WEBHOOK_URL'),
+        'callback_hosts' => array_values(array_filter(
+            array_map(trim(...), explode(',', (string) env('ORDER_CALLBACK_HOSTS', ''))),
+        )),
+    ],
+
 ];

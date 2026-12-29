@@ -32,5 +32,7 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="ELASTIC_AUDIT_METRICS_ENABLED" value="false"/>
+        <env name="ORDER_WEBHOOK_URL" value=""/>
+        <env name="ORDER_CALLBACK_HOSTS" value=""/>
     </php>
 </phpunit>

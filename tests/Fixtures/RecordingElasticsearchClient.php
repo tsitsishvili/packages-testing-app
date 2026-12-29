@@ -19,7 +19,7 @@ final class RecordingElasticsearchClient implements LogElasticsearchClientInterf
     /** @var list<array<string, mixed>> Every params array passed to index(). */
     public array $indexCalls = [];
 
-    /** @var list<array<string, mixed>> Every params array passed to bulk(). */
+    /** @var list<mixed> Every params array passed to bulk(), or what the bulk reducer made of it. */
     public array $bulkCalls = [];
 
     /** @var list<array<string, mixed>> Every params array passed to createIndex(). */
@@ -57,6 +57,12 @@ final class RecordingElasticsearchClient implements LogElasticsearchClientInterf
     /** Optional per-call resolver, taking precedence over $searchResponse. */
     public ?Closure $searchResolver = null;
 
+    /**
+     * Optional reducer for bulk(): its return value is recorded in place of the params, so a test
+     * that writes thousands of documents keeps only what it asserts on.
+     */
+    public ?Closure $bulkReducer = null;
+
     /** Response returned from deleteByQuery(). */
     public array $deleteByQueryResponse = ['deleted' => 0];
 
@@ -93,7 +99,7 @@ final class RecordingElasticsearchClient implements LogElasticsearchClientInterf
 
     public function bulk(array $params): void
     {
-        $this->bulkCalls[] = $params;
+        $this->bulkCalls[] = $this->bulkReducer !== null ? ($this->bulkReducer)($params) : $params;
     }
 
     public function deleteByQuery(array $params): array

@@ -43,6 +43,39 @@ class DocumentatorDocsUiTest extends TestCase
         }
     }
 
+    public function test_the_explorer_serves_its_theme_overview_and_webhook_scripts(): void
+    {
+        // Added in documentator 3.1.0 and served by the package's whitelisted
+        // asset route, so they must be reachable without publishing anything.
+        foreach (['theme.js', 'overview.js', 'webhooks.js'] as $asset) {
+            $this->get("/docs/assets/{$asset}")
+                ->assertOk()
+                ->assertHeader('Content-Type', 'text/javascript; charset=utf-8');
+        }
+    }
+
+    public function test_the_explorer_renders_the_configured_default_theme(): void
+    {
+        config(['documentator.ui.theme' => 'light']);
+
+        $this->get('/docs/api')
+            ->assertOk()
+            ->assertSee('data-theme-default="light"', false);
+    }
+
+    public function test_the_explorer_applies_the_configured_brand(): void
+    {
+        config(['documentator.ui.brand' => [
+            'accent' => '#e11d48',
+            'favicon' => '/brand/favicon.ico',
+        ]]);
+
+        $this->get('/docs/api')
+            ->assertOk()
+            ->assertSee('--accent:#e11d48;', false)
+            ->assertSee('<link rel="icon" href="/brand/favicon.ico">', false);
+    }
+
     public function test_it_serves_the_raw_openapi_json(): void
     {
         $response = $this->getJson('/docs/openapi.json')->assertOk();
@@ -51,6 +84,19 @@ class DocumentatorDocsUiTest extends TestCase
         $this->assertSame('3.2.0', $spec['openapi']);
         $this->assertArrayHasKey('/api/orders', $spec['paths']);
         $this->assertArrayHasKey('query', $spec['paths']['/api/orders']);
+    }
+
+    public function test_a_section_spec_carries_only_the_webhooks_its_endpoints_declare(): void
+    {
+        // order.shipped is declared on an api/* endpoint, so since documentator
+        // 3.1.0 it belongs to the "API" section and must not leak into "API v2".
+        $this->getJson('/docs/api/openapi.json')
+            ->assertOk()
+            ->assertJsonPath('webhooks', fn (array $webhooks): bool => array_keys($webhooks) === ['order.shipped']);
+
+        $this->getJson('/docs/api-v2/openapi.json')
+            ->assertOk()
+            ->assertJsonMissingPath('webhooks');
     }
 
     public function test_docs_are_hidden_when_disabled(): void

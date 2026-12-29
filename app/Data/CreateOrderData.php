@@ -4,9 +4,12 @@ namespace App\Data;
 
 use App\Enums\Currency;
 use App\Enums\FulfillmentPriority;
+use App\Rules\AllowedCallbackHost;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
+use Spatie\LaravelData\Attributes\Validation\Rule;
+use Spatie\LaravelData\Attributes\Validation\Url;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
@@ -34,5 +37,11 @@ class CreateOrderData extends Data
         // sent (vs. an explicit null). The `new Optional()` default is what lets
         // documentator see it as an optional, non-nullable string.
         public string|Optional $gift_message = new Optional,
+        // Documentator reads this docblock as the field description. It stays on
+        // one line because the package appends a stray "/" to multi-line ones.
+        /** HTTPS URL that receives the `orderPlaced` callback once the order exists. Its host must be one this deployment allows. */
+        #[Url('https')]
+        #[Rule(new AllowedCallbackHost)]
+        public ?string $callback_url = null,
     ) {}
 }
