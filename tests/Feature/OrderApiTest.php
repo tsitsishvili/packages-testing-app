@@ -211,6 +211,53 @@ class OrderApiTest extends TestCase
             ->assertUnauthorized();
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    #[DataProvider('singleOrderEndpoints')]
+    public function test_returns_403_and_changes_nothing_when_the_order_belongs_to_another_user(string $method, string $path, array $payload): void
+    {
+        config(['services.order_events.webhook_url' => 'https://hooks.example.test/events']);
+        Http::fake();
+        $order = Order::factory()->create(['status' => OrderStatus::Pending]);
+        $intruder = User::factory()->create();
+
+        $this->actingAs($intruder)
+            ->json($method, "/api/orders/{$order->id}{$path}", $payload)
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending']);
+        $this->assertDatabaseCount('shipments', 0);
+        Http::assertNothingSent();
+    }
+
+    /**
+     * @return array<string, array{string, string, array<string, mixed>}>
+     */
+    public static function singleOrderEndpoints(): array
+    {
+        $shipment = [
+            'tracking_number' => 'AB123456789CD',
+            'carrier' => 'fedex',
+            'weight_grams' => '1500',
+            'declared_value' => '199.99',
+            'parcel_count' => 2,
+            'origin_ip' => '10.0.0.1',
+        ];
+
+        return [
+            'show' => ['GET', '', []],
+            'update' => ['PUT', '', ['status' => 'shipped']],
+            'delete' => ['DELETE', '', []],
+            'cancel' => ['POST', '/cancel', []],
+            'ship' => ['POST', '/ship', $shipment],
+            // Authorization must be decided before the payload is validated.
+            'ship with an invalid payload' => ['POST', '/ship', []],
+            'show the shipment' => ['GET', '/shipment', []],
+            'reconcile' => ['POST', '/reconcile', []],
+        ];
+    }
+
     public function test_it_shows_an_order_with_its_lines(): void
     {
         $user = User::factory()->create();

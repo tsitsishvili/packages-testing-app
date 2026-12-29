@@ -39,7 +39,10 @@ the UI in an untrusted environment.
 - Public product reads and authenticated product writes under `/api`.
 - A distinct product representation under `/api/v2`.
 - Authenticated order creation, filtering, lifecycle operations, file upload,
-  and shipment responses.
+  and shipment responses. Operations on a single order are limited to the user
+  who placed it (`App\Policies\OrderPolicy`), and Documentator infers their
+  `403` response from the `Gate::authorize()` and Form Request `authorize()`
+  calls.
 - Newsletter-payload validation and a simulated payment-provider webhook.
 - Two outbound order events, each sent by real application code: the
   `orderPlaced` callback (`#[Callback]` on `POST /api/orders`, posted to the

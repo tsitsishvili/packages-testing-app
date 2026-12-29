@@ -19,6 +19,7 @@ use App\Services\Orders\OrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 use Tsitsishvili\Documentator\Attributes\Authenticated;
 use Tsitsishvili\Documentator\Attributes\Callback;
 use Tsitsishvili\Documentator\Attributes\Deprecated;
@@ -122,6 +123,8 @@ class OrderController extends Controller
     #[Description('Returns an order with its priced line items and product names.')]
     public function show(Order $order): OrderData
     {
+        Gate::authorize('view', $order);
+
         return OrderData::fromModel($order->load('items.product'));
     }
 
@@ -151,6 +154,8 @@ class OrderController extends Controller
     #[Deprecated]
     public function cancel(Order $order): JsonResponse
     {
+        Gate::authorize('update', $order);
+
         $this->service->cancel($order);
 
         return response()->json([
@@ -164,6 +169,8 @@ class OrderController extends Controller
     #[ApiResponse(status: 204, description: 'Order deleted.')]
     public function destroy(Order $order): Response
     {
+        Gate::authorize('delete', $order);
+
         $order->delete();
 
         return response()->noContent();
@@ -217,17 +224,22 @@ class OrderController extends Controller
     #[ApiResponse(status: 200, type: self::SHIPMENT_RESPONSE_TYPE, example: self::SHIPMENT_RESPONSE_EXAMPLE)]
     public function shipment(Order $order): Shipment
     {
+        Gate::authorize('view', $order);
+
         return $order->shipment()->firstOrFail();
     }
 
     /**
      * Reconciliation fixture — excluded from the docs with #[Hidden] even
      * though it lives on a documented (api/*) route. Hidden controls
-     * documentation visibility, not route authorization.
+     * documentation visibility, not route authorization: access is decided by
+     * the policy check below, as on every other single-order operation.
      */
     #[Hidden]
     public function reconcile(Order $order): JsonResponse
     {
+        Gate::authorize('view', $order);
+
         return response()->json(['reconciled' => true, 'order' => $order->reference]);
     }
 }

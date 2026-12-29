@@ -152,6 +152,24 @@ class DocumentatorGenerationTest extends TestCase
         return $operation['requestBody']['content']['application/json']['schema']['properties'];
     }
 
+    public function test_it_documents_403_on_every_single_order_operation(): void
+    {
+        $paths = $this->openApi()['paths'];
+
+        // Inferred from the OrderPolicy checks: Gate::authorize() in the
+        // controller and authorize() on the update and ship FormRequests.
+        foreach ([
+            ['/api/orders/{order}', 'get'],
+            ['/api/orders/{order}', 'put'],
+            ['/api/orders/{order}', 'delete'],
+            ['/api/orders/{order}/cancel', 'post'],
+            ['/api/orders/{order}/ship', 'post'],
+            ['/api/orders/{order}/shipment', 'get'],
+        ] as [$path, $method]) {
+            $this->assertArrayHasKey('403', $paths[$path][$method]['responses'], strtoupper($method).' '.$path);
+        }
+    }
+
     public function test_it_omits_contract_features_the_application_does_not_implement(): void
     {
         $spec = $this->openApi();
